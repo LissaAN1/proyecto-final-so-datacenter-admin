@@ -96,12 +96,16 @@ powershell -ExecutionPolicy Bypass -File .\powershell\admin_datacenter.ps1
 
 ### Probar la opción 5 en WSL
 
-WSL monta las unidades de Windows al iniciar. Si la USB se conecta con WSL ya abierto, hay que montarla a mano (en este ejemplo la USB es la unidad `E:`):
+WSL monta las unidades de Windows al iniciar. Si la USB se conecta con WSL ya abierto, hay que montarla a mano (en este ejemplo la USB es la unidad `D:`):
 
 ```bash
-sudo mkdir -p /mnt/e
-sudo mount -t drvfs E: /mnt/e
+sudo mkdir -p /mnt/d
+sudo mount -t drvfs D: /mnt/d -o uid=$(id -u),gid=$(id -g)
 ```
+
+Con `uid` y `gid` los archivos de la USB quedan a nombre de nuestro usuario. Si la montamos solo con `sudo mount`, quedan a nombre de root y Linux no nos deja cambiarles la fecha: el backup igual se hace y el catálogo guarda las fechas originales, pero los archivos copiados quedan con la fecha de la copia (el script lo avisa).
+
+El montaje se pierde si WSL se cierra (por ejemplo al cerrar todas las terminales de Ubuntu), así que conviene dejar una terminal abierta.
 
 En Linux con entorno gráfico la USB normalmente se monta sola en `/media/<usuario>/<nombre>`.
 
@@ -124,6 +128,7 @@ En Linux con entorno gráfico la USB normalmente se monta sola en `/media/<usuar
 | 4 | Sistema sin swap | Linux | Swap en 0 sin errores de división |
 | 5 | Backup de un directorio a la USB | Linux / WSL / Windows | Carpeta `backup_<dir>_<fecha>` con los archivos y `catalogo_backup.csv` |
 | 5 | Fecha de los archivos copiados | Ambos | Conservan su fecha de modificación original |
+| 5 | USB montada en WSL con `sudo mount` sin `uid` | WSL | Aviso de que no se pudo conservar la fecha; el backup y el catálogo se generan igual |
 | 5 | Nombres con espacios, comas o comillas | Ambos | Se copian bien y el CSV queda bien formado |
 | 5 | Directorio vacío | Ambos | Se crea el catálogo solo con el encabezado |
 | 5 | Ruta de origen inexistente o vacía | Ambos | Mensaje de error y vuelve al menú |
