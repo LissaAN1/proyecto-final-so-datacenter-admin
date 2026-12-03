@@ -72,6 +72,20 @@ hacer_backup() {
     fi
 
     destino_base="${usb_montadas[$((seleccion - 1))]}"
+
+    # Si la USB esta dentro del directorio de origen (por ejemplo origen "/" o "/mnt"),
+    # el backup se copiaria dentro de si mismo sin fin, asi que no lo permitimos.
+    origen_real=$(realpath "$origen")
+    destino_real=$(realpath "$destino_base")
+
+    if [ "$origen_real" = "/" ] || [ "$destino_real" = "$origen_real" ] || [[ "$destino_real" == "$origen_real/"* ]]; then
+        echo ""
+        echo "Error: la USB destino esta dentro del directorio de origen."
+        echo "Elija un directorio de origen que no contenga a la USB."
+        pausar
+        return
+    fi
+
     tamano_origen=$(find "$origen" -type f -printf "%s\n" 2>/dev/null | awk '{s += $1} END {print s + 0}')
     espacio_libre=$(df -B1 --output=avail "$destino_base" 2>/dev/null | tail -1 | tr -d ' ')
 
@@ -92,6 +106,66 @@ hacer_backup() {
         pausar
         return
     fi
+
+    fecha=$(date +"%Y-%m-%d_%H-%M-%S")
+    nombre_origen=$(basename "$origen_real")
+
+    if [ -z "$nombre_origen" ] || [ "$nombre_origen" = "/" ]; then
+        nombre_origen="Directorio"
+    fi
+
+    carpeta_backup="$destino_base/backup_${nombre_origen}_$fecha"
+
+    if ! mkdir -p "$carpeta_backup"; then
+        echo ""
+        echo "Error: no se pudo crear la carpeta del backup en la USB."
+        pausar
+        return
+    fi
+
+    echo ""
+    echo "Copiando archivos a la USB..."
+    echo "Origen: $origen"
+    echo "Destino: $carpeta_backup"
+    echo ""
+
+    # Conservamos la fecha de modificacion de los archivos (-t en rsync,
+    # --preserve=timestamps en cp). No copiamos permisos ni dueno porque las
+    # USB suelen estar en FAT32/exFAT, que no los soportan.
+    if command -v rsync >/dev/null 2>&1; then
+        rsync -rt --no-perms --no-owner --no-group --omit-dir-times "$origen/" "$carpeta_backup/"
+        resultado_copia=$?
+    else
+        cp -R --preserve=timestamps "$origen/." "$carpeta_backup/"
+        resultado_copia=$?
+    fi
+
+    if [ "$resultado_copia" -ne 0 ]; then
+        echo "Error: ocurrio un problema al copiar los archivos."
+        pausar
+        return
+    fi
+
+    # Catalogo: ruta completa de cada archivo y su fecha de ultima modificacion.
+    # Escapamos las comillas dobles del nombre (regla de CSV) y quitamos las
+    # fracciones de segundo que entrega find.
+    catalogo="$carpeta_backup/catalogo_backup.csv"
+
+    echo "Archivo,UltimaModificacion" > "$catalogo"
+    find "$origen_real" -type f -printf "%p\t%TY-%Tm-%Td %TH:%TM:%TS\n" 2>/dev/null |
+        awk -F'\t' '{
+            gsub(/"/, "\"\"", $1)
+            sub(/\.[0-9]+$/, "", $2)
+            printf "\"%s\",\"%s\"\n", $1, $2
+        }' >> "$catalogo"
+
+    total_archivos=$(($(wc -l < "$catalogo") - 1))
+
+    echo ""
+    echo "Backup realizado correctamente en la memoria USB."
+    echo "Archivos respaldados: $total_archivos"
+    echo "Carpeta del backup: $carpeta_backup"
+    echo "Catalogo generado: $catalogo"
 
     pausar
 }
