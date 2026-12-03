@@ -25,3 +25,73 @@ obtener_usb_montadas() {
         fi
     } | sort -u
 }
+
+hacer_backup() {
+    clear
+    echo "=============================================="
+    echo " BACKUP DE DIRECTORIO A USB"
+    echo "=============================================="
+    echo ""
+
+    read -r -p "Ingrese la ruta del directorio que desea respaldar: " origen
+
+    if [ ! -d "$origen" ]; then
+        echo ""
+        echo "Error: la ruta de origen no existe o no es un directorio."
+        pausar
+        return
+    fi
+
+    mapfile -t usb_montadas < <(obtener_usb_montadas)
+
+    if [ "${#usb_montadas[@]}" -eq 0 ]; then
+        echo ""
+        echo "No se detectaron memorias USB montadas."
+        echo "Conecte y monte una USB, luego intente de nuevo."
+        pausar
+        return
+    fi
+
+    echo ""
+    echo "Memorias USB montadas detectadas:"
+    echo "----------------------------------------------"
+
+    for i in "${!usb_montadas[@]}"; do
+        libre=$(df -B1 --output=avail "${usb_montadas[$i]}" 2>/dev/null | tail -1 | tr -d ' ')
+        echo "$((i + 1)). ${usb_montadas[$i]} - Libre: $libre bytes"
+    done
+
+    echo "----------------------------------------------"
+    read -r -p "Seleccione el numero de la USB destino: " seleccion
+
+    if ! [[ "$seleccion" =~ ^[0-9]+$ ]] || [ "$seleccion" -lt 1 ] || [ "$seleccion" -gt "${#usb_montadas[@]}" ]; then
+        echo ""
+        echo "Error: seleccion de USB no valida."
+        pausar
+        return
+    fi
+
+    destino_base="${usb_montadas[$((seleccion - 1))]}"
+    tamano_origen=$(find "$origen" -type f -printf "%s\n" 2>/dev/null | awk '{s += $1} END {print s + 0}')
+    espacio_libre=$(df -B1 --output=avail "$destino_base" 2>/dev/null | tail -1 | tr -d ' ')
+
+    # Si df falla no tenemos un numero para comparar, asi que no seguimos.
+    if ! [[ "$espacio_libre" =~ ^[0-9]+$ ]]; then
+        echo ""
+        echo "Error: no se pudo obtener el espacio libre de la USB."
+        pausar
+        return
+    fi
+
+    # Validamos el espacio antes de copiar para no dejar un backup incompleto.
+    if [ "$espacio_libre" -lt "$tamano_origen" ]; then
+        echo ""
+        echo "Error: la USB no tiene espacio libre suficiente."
+        echo "Tamano aproximado del directorio: $tamano_origen bytes"
+        echo "Espacio libre en USB: $espacio_libre bytes"
+        pausar
+        return
+    fi
+
+    pausar
+}
