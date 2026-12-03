@@ -15,8 +15,22 @@ mostrar_usuarios() {
         for usuario in $usuarios; do
             lastlog -u "$usuario" | tail -n +2
         done
+    elif command -v last >/dev/null 2>&1; then
+        # Ubuntu 24.04 y otras distribuciones recientes ya no traen lastlog.
+        # En ese caso usamos last, que lee el historial de ingresos de /var/log/wtmp.
+        printf "%-20s %s\n" "Usuario" "Ultimo login"
+        for usuario in $usuarios; do
+            ultimo_login=$(last -F -w -n 1 "$usuario" 2>/dev/null |
+                grep -oE '[A-Z][a-z]{2} [A-Z][a-z]{2} +[0-9]+ [0-9:]{8} [0-9]{4}' | head -1)
+
+            if [ -z "$ultimo_login" ]; then
+                ultimo_login="Nunca ha iniciado sesion"
+            fi
+
+            printf "%-20s %s\n" "$usuario" "$ultimo_login"
+        done
     else
-        echo "El comando lastlog no esta disponible en este sistema."
+        echo "Los comandos lastlog y last no estan disponibles en este sistema."
         echo ""
         echo "Usuarios encontrados en /etc/passwd:"
         echo "$usuarios"

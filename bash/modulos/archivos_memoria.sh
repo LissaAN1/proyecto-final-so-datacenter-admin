@@ -1,3 +1,5 @@
+# Modulo de Persona 2: opciones 3 (10 archivos mas grandes) y 4 (memoria libre y swap)
+
 mostrar_archivos_grandes() {
     clear
     echo "=============================================="
@@ -19,7 +21,9 @@ mostrar_archivos_grandes() {
     echo "Esto puede tardar dependiendo del tamano de la ruta."
     echo ""
 
-    archivos=$(find "$ruta" -type f -printf "%s|%p\n" 2>/dev/null | sort -nr | head -10)
+    # -xdev hace que find se quede en el filesystem indicado y no entre a otros
+    # montados dentro de el (por ejemplo /proc, /sys o /mnt/c en WSL).
+    archivos=$(find "$ruta" -xdev -type f -printf "%s|%p\n" 2>/dev/null | sort -nr | head -10)
 
     if [ -z "$archivos" ]; then
         echo "No se encontraron archivos en la ruta especificada."
