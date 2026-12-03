@@ -132,12 +132,32 @@ hacer_backup() {
     # Conservamos la fecha de modificacion de los archivos (-t en rsync,
     # --preserve=timestamps en cp). No copiamos permisos ni dueno porque las
     # USB suelen estar en FAT32/exFAT, que no los soportan.
+    #
+    # Si la USB esta montada a nombre de otro usuario (por ejemplo con "sudo mount"
+    # sin uid), Linux no nos deja cambiar la fecha de los archivos copiados. En ese
+    # caso repetimos la copia sin conservar fechas y avisamos; el catalogo igual
+    # guarda las fechas originales porque las toma del directorio de origen.
+    fechas_conservadas=1
+
     if command -v rsync >/dev/null 2>&1; then
-        rsync -rt --no-perms --no-owner --no-group --omit-dir-times "$origen/" "$carpeta_backup/"
+        if ! rsync -rt --no-perms --no-owner --no-group --omit-dir-times "$origen/" "$carpeta_backup/" 2>/dev/null; then
+            fechas_conservadas=0
+            rsync -r --no-perms --no-owner --no-group --omit-dir-times "$origen/" "$carpeta_backup/"
+        fi
         resultado_copia=$?
     else
-        cp -R --preserve=timestamps "$origen/." "$carpeta_backup/"
+        if ! cp -R --preserve=timestamps "$origen/." "$carpeta_backup/" 2>/dev/null; then
+            fechas_conservadas=0
+            cp -R "$origen/." "$carpeta_backup/"
+        fi
         resultado_copia=$?
+    fi
+
+    if [ "$fechas_conservadas" -eq 0 ] && [ "$resultado_copia" -eq 0 ]; then
+        echo "Aviso: no se pudo conservar la fecha de modificacion en la USB"
+        echo "(la USB esta montada a nombre de otro usuario). Los archivos se copiaron"
+        echo "y el catalogo guarda las fechas originales."
+        echo ""
     fi
 
     if [ "$resultado_copia" -ne 0 ]; then
